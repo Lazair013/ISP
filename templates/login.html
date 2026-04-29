@@ -1,0 +1,186 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ISP — Login</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+<div class="auth-page">
+    <div class="card auth-card anim-fade-up">
+
+        <div class="auth-logo">
+            <div class="logo-icon">🌌</div>
+            <span class="logo-text">ISP</span>
+        </div>
+
+        <!-- LOGIN VIEW -->
+        <div id="loginView">
+            <h2 class="auth-title">Welcome back</h2>
+            <p class="auth-sub">Sign in to explore the cosmos</p>
+
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input class="input" type="text" id="username" placeholder="your_username" autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input class="input" type="password" id="password" placeholder="••••••••" autocomplete="current-password">
+            </div>
+
+            <button class="btn btn-primary btn-full btn-lg" onclick="login()">Sign in</button>
+
+            <div class="auth-sep"><span>or</span></div>
+
+            <button class="btn btn-ghost btn-full" onclick="showRegister()">Create an account</button>
+
+            <p class="auth-msg" id="loginMsg"></p>
+        </div>
+
+        <!-- REGISTER VIEW -->
+        <div id="registerView" style="display:none;">
+            <h2 class="auth-title">Create account</h2>
+            <p class="auth-sub">Join and start exploring</p>
+
+            <div class="form-group">
+                <label for="regUsername">Username</label>
+                <input class="input" type="text" id="regUsername" placeholder="your_username" autocomplete="username">
+            </div>
+            <div class="form-group">
+                <label for="regPassword">Password</label>
+                <input class="input" type="password" id="regPassword" placeholder="min 8 characters" autocomplete="new-password">
+                <small class="field-hint">At least 8 characters, not too common.</small>
+            </div>
+
+            <button class="btn btn-primary btn-full btn-lg" onclick="register()">Create account</button>
+
+            <div class="auth-sep"><span>or</span></div>
+
+            <button class="btn btn-ghost btn-full" onclick="showLogin()">Back to sign in</button>
+
+            <p class="auth-msg" id="regMsg"></p>
+        </div>
+
+    </div>
+</div>
+
+<script>
+function showRegister() {
+    document.getElementById('loginView').style.display = 'none';
+    document.getElementById('registerView').style.display = 'block';
+    setMsg('loginMsg', '');
+    setMsg('regMsg', '');
+}
+
+function showLogin() {
+    document.getElementById('registerView').style.display = 'none';
+    document.getElementById('loginView').style.display = 'block';
+}
+
+function setMsg(id, text, isError = true) {
+    const el = document.getElementById(id);
+    el.className = 'auth-msg' + (text ? (isError ? ' error' : ' success') : '');
+    el.innerHTML = text;
+}
+
+function extractErrors(err) {
+    const lines = [];
+    for (const [key, val] of Object.entries(err)) {
+        const msgs = Array.isArray(val) ? val : [val];
+        if (key === 'non_field_errors' || key === 'detail') {
+            lines.push(...msgs);
+        } else {
+            lines.push(...msgs.map(m => `<b>${key}:</b> ${m}`));
+        }
+    }
+    return lines.join('<br>');
+}
+
+async function login() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    setMsg('loginMsg', '');
+
+    if (!username || !password) { setMsg('loginMsg', 'Please fill in all fields.'); return; }
+
+    let res;
+    try {
+        res = await fetch('/api/accounts/login/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username, password}),
+        });
+    } catch {
+        setMsg('loginMsg', 'Network error. Is the server running?');
+        return;
+    }
+
+    if (res.status === 429) { setMsg('loginMsg', 'Too many attempts — please wait a moment.'); return; }
+
+    if (!res.ok) {
+        let detail = 'Invalid username or password.';
+        try {
+            const err = await res.json();
+            detail = extractErrors(err) || detail;
+        } catch {}
+        setMsg('loginMsg', detail);
+        return;
+    }
+    window.location.href = '/dashboard/';
+}
+
+async function register() {
+    const username = document.getElementById('regUsername').value.trim();
+    const password = document.getElementById('regPassword').value;
+    setMsg('regMsg', '');
+
+    if (!username || !password) { setMsg('regMsg', 'Please fill in all fields.'); return; }
+
+    let registerRes;
+    try {
+        registerRes = await fetch('/api/accounts/register/', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username, password}),
+        });
+    } catch {
+        setMsg('regMsg', 'Network error. Is the server running?');
+        return;
+    }
+
+    if (!registerRes.ok) {
+        let detail = 'Registration failed.';
+        try {
+            const err = await registerRes.json();
+            detail = extractErrors(err) || detail;
+        } catch {}
+        setMsg('regMsg', detail);
+        return;
+    }
+
+    // Auto-login after registration
+    const loginRes = await fetch('/api/accounts/login/', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({username, password}),
+    });
+
+    if (loginRes.ok) {
+        window.location.href = '/dashboard/';
+    } else {
+        setMsg('regMsg', 'Account created! Please sign in.', false);
+        showLogin();
+    }
+}
+
+document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+        if (document.getElementById('registerView').style.display !== 'none') register();
+        else login();
+    }
+});
+</script>
+</body>
+</html>

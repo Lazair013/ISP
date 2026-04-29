@@ -1,0 +1,527 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ISP Dashboard</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+
+<!-- ================================================================
+     Navigation
+     ================================================================ -->
+<nav class="nav">
+    <div class="nav-brand">
+        <span class="dot"></span>
+        ISP
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" id="tab-nasa" onclick="showTab('nasa')">🔭&nbsp; NASA APOD</button>
+        <button class="tab-btn"        id="tab-weather" onclick="showTab('weather')">🌤&nbsp; Weather</button>
+    </div>
+
+    <button class="btn btn-danger" onclick="logout()" style="height:34px;padding:0 14px;font-size:13px;">
+        Sign out
+    </button>
+</nav>
+
+
+<!-- ================================================================
+     Page
+     ================================================================ -->
+<div class="page">
+
+    <!-- ============================ NASA APOD ============================ -->
+    <div id="section-nasa" class="section active">
+
+        <div class="section-title">
+            <div class="accent-bar" style="background: linear-gradient(to bottom,var(--purple),var(--purple-light));"></div>
+            <div>
+                <h1>Astronomy Picture of the Day</h1>
+                <p style="margin:0;font-size:13px;">Explore the universe through NASA's daily featured image</p>
+            </div>
+            <span class="pill pill-purple" style="margin-left:auto;">NASA APOD</span>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <span class="label">Date</span>
+            <input class="input" type="date" id="nasaDate" style="width:170px;">
+            <button class="btn btn-primary" onclick="loadNasa()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+                Load image
+            </button>
+            <button class="btn btn-ghost" onclick="loadNasa(true)">Today</button>
+        </div>
+
+        <div id="nasaLoader" class="loader" style="display:none;">Fetching from NASA…</div>
+        <div id="nasaError" style="display:none;"></div>
+
+        <div id="nasaContent" style="display:none;" class="anim-fade-up">
+            <div class="nasa-hero" id="nasaHero">
+                <!-- skeleton shown while image loads -->
+                <div id="nasaImgSkeleton" class="nasa-img-skeleton"></div>
+                <!-- video embed (only shown for media_type=video) -->
+                <iframe id="nasaVideo" class="nasa-hero-img" style="display:none;border:none;"
+                        allowfullscreen loading="lazy"></iframe>
+                <!-- photo (SD by default, HD on demand) -->
+                <img id="nasaImage" class="nasa-hero-img" alt="" style="display:none;"
+                     onload="onNasaImageLoaded()" onerror="onNasaImageError()">
+                <div class="nasa-hero-overlay">
+                    <div class="nasa-hero-date label" id="nasaDate2"></div>
+                    <div class="nasa-hero-title" id="nasaTitle"></div>
+                    <div id="nasaHdLink" style="display:none;margin-top:6px;">
+                        <a id="nasaHdAnchor" href="#" onclick="loadHdImage(event)"
+                           style="font-size:12px;color:var(--purple-light);text-decoration:underline;">
+                            View HD ↗
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="card nasa-desc-card">
+                <p id="nasaDesc"></p>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- ============================ WEATHER ============================ -->
+    <div id="section-weather" class="section">
+
+        <div class="section-title">
+            <div class="accent-bar" style="background: linear-gradient(to bottom,var(--cyan),var(--cyan-light));"></div>
+            <div>
+                <h1>Weather Forecast</h1>
+                <p style="margin:0;font-size:13px;">Real-time conditions and multi-day forecast</p>
+            </div>
+            <span class="pill pill-cyan" style="margin-left:auto;">WeatherAPI</span>
+        </div>
+
+        <!-- Controls -->
+        <div class="controls">
+            <span class="label">City</span>
+            <!-- City autocomplete -->
+            <div class="city-autocomplete" id="cityAutocomplete">
+                <input class="input" type="text" id="cityInput" placeholder="Search city…" value="Kyiv"
+                       autocomplete="off" style="width:180px;"
+                       oninput="onCityInput()" onkeydown="onCityKeydown(event)">
+                <div class="city-dropdown" id="cityDropdown" style="display:none;"></div>
+            </div>
+
+            <div class="controls-divider"></div>
+
+            <span class="label">Days</span>
+            <div style="position:relative;">
+                <input class="input" type="number" id="daysInput" value="7" min="1" max="7" style="width:70px;"
+                       oninput="validateDays(this)">
+                <div id="daysError" style="display:none;position:absolute;top:100%;left:0;margin-top:4px;
+                     white-space:nowrap;font-size:11.5px;color:#fca5a5;background:rgba(239,68,68,0.1);
+                     border:1px solid rgba(239,68,68,0.25);border-radius:6px;padding:4px 8px;z-index:10;">
+                    1–7 days only
+                </div>
+            </div>
+
+            <div class="controls-divider"></div>
+
+            <select class="select" id="weatherType" style="width:150px;">
+                <option value="">All conditions</option>
+                <option value="good">☀️ Good weather</option>
+                <option value="bad">🌧 Bad weather</option>
+            </select>
+
+            <input class="input" type="number" id="minTempInput" placeholder="Min °C" style="width:100px;">
+            <input class="input" type="number" id="maxTempInput" placeholder="Max °C" style="width:100px;">
+
+            <select class="select" id="orderingSelect" style="width:160px;">
+                <option value="date">Date ↑</option>
+                <option value="-date">Date ↓</option>
+                <option value="-max_temp">Max temp ↓</option>
+                <option value="max_temp">Max temp ↑</option>
+                <option value="-rain_chance">Rain chance ↓</option>
+                <option value="rain_chance">Rain chance ↑</option>
+            </select>
+
+            <button class="btn btn-cyan" onclick="loadWeather()">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                Update
+            </button>
+            <button class="btn btn-ghost" onclick="clearWeatherFilters()">Clear</button>
+        </div>
+
+        <div id="weatherLoader" class="loader" style="display:none;">Fetching weather…</div>
+        <div id="weatherError" style="display:none;"></div>
+
+        <div id="weatherContent" style="display:none;" class="anim-fade-up">
+            <!-- Current weather hero -->
+            <div class="card weather-hero">
+                <div class="weather-hero-icon-col">
+                    <img id="wIcon" src="" alt="" loading="lazy">
+                    <div class="temp" id="wTemp"></div>
+                    <div class="condition" id="wCond"></div>
+                </div>
+                <div class="weather-hero-stats">
+                    <div class="weather-stat">
+                        <div class="stat-label">Feels like</div>
+                        <div class="stat-value" id="wFeels"></div>
+                    </div>
+                    <div class="weather-stat">
+                        <div class="stat-label">Humidity</div>
+                        <div class="stat-value" id="wHumidity"></div>
+                    </div>
+                    <div class="weather-stat">
+                        <div class="stat-label">Wind</div>
+                        <div class="stat-value" id="wWind"></div>
+                    </div>
+                    <div class="weather-stat">
+                        <div class="stat-label">Location</div>
+                        <div class="stat-value" id="wCity" style="font-size:1rem;"></div>
+                        <div class="stat-sub" id="wTime"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Forecast -->
+            <h3 style="margin-bottom:16px;color:var(--text-soft);font-size:13px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;">
+                Forecast
+            </h3>
+            <div class="forecast-grid" id="forecastGrid"></div>
+        </div>
+    </div>
+
+</div>
+
+
+<script>
+// ------------------------------------------------------------------ //
+// Auth & fetch helper                                                  //
+// ------------------------------------------------------------------ //
+
+async function fetchApi(url, opts = {}) {
+    let res = await fetch(url, opts);
+    if (res && res.status === 401) {
+        const r = await fetch('/api/accounts/token/refresh/', {method: 'POST'});
+        if (!r.ok) { window.location.href = '/'; return null; }
+        res = await fetch(url, opts);
+    }
+    return res;
+}
+
+async function logout() {
+    await fetch('/api/accounts/logout/', {method: 'POST'});
+    window.location.href = '/';
+}
+
+// ------------------------------------------------------------------ //
+// Tab switching                                                        //
+// ------------------------------------------------------------------ //
+
+function showTab(tab) {
+    ['nasa', 'weather'].forEach(t => {
+        document.getElementById('section-' + t).classList.toggle('active', t === tab);
+        document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+    });
+}
+
+// ------------------------------------------------------------------ //
+// NASA APOD                                                            //
+// ------------------------------------------------------------------ //
+
+let _currentHdUrl = '';
+
+async function loadNasa(today = false) {
+    if (today) document.getElementById('nasaDate').value = '';
+
+    const loader  = document.getElementById('nasaLoader');
+    const errEl   = document.getElementById('nasaError');
+    const content = document.getElementById('nasaContent');
+
+    loader.style.display  = 'flex';
+    errEl.style.display   = 'none';
+    content.style.display = 'none';
+
+    const date = document.getElementById('nasaDate').value;
+    const url  = '/api/nasa/apod/' + (date ? `?date=${date}` : '');
+
+    try {
+        const res = await fetchApi(url);
+        if (!res || !res.ok) throw new Error(res ? await res.json().then(d => d.detail || '') : '');
+
+        const d = await res.json();
+
+        document.getElementById('nasaTitle').textContent = d.title;
+        document.getElementById('nasaDate2').textContent = new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', {year:'numeric',month:'long',day:'numeric'});
+        document.getElementById('nasaDesc').textContent  = d.explanation;
+
+        const img     = document.getElementById('nasaImage');
+        const video   = document.getElementById('nasaVideo');
+        const skel    = document.getElementById('nasaImgSkeleton');
+        const hdLink  = document.getElementById('nasaHdLink');
+        const hdAnchor = document.getElementById('nasaHdAnchor');
+
+        // Reset state
+        img.style.display   = 'none';
+        video.style.display = 'none';
+        hdLink.style.display = 'none';
+        skel.style.display  = 'block';
+
+        if (d.media_type === 'video') {
+            // Embed YouTube / video link
+            video.src = d.image_url || d.hd_image_url;
+            video.style.display = 'block';
+            skel.style.display  = 'none';
+        } else {
+            // Use SD image (fast); offer HD link if available and different
+            const sdUrl = d.image_url || d.hd_image_url;
+            _currentHdUrl = d.hd_image_url;
+            img.src = sdUrl;
+
+            if (d.hd_image_url && d.hd_image_url !== sdUrl) {
+                hdLink.style.display = 'block';
+                hdAnchor.textContent = 'View HD ↗';
+            }
+        }
+
+        content.style.display = 'block';
+    } catch (e) {
+        errEl.innerHTML = `<div class="error-msg">${e.message || 'Failed to load NASA data. Try a different date.'}</div>`;
+        errEl.style.display = 'block';
+    } finally {
+        loader.style.display = 'none';
+    }
+}
+
+function loadHdImage(e) {
+    e.preventDefault();
+    const img = document.getElementById('nasaImage');
+    const skel = document.getElementById('nasaImgSkeleton');
+    const anchor = document.getElementById('nasaHdAnchor');
+    anchor.textContent = 'Loading HD…';
+    img.style.display = 'none';
+    skel.style.display = 'block';
+    img.src = _currentHdUrl;
+}
+
+// ------------------------------------------------------------------ //
+// Days validation                                                      //
+// ------------------------------------------------------------------ //
+
+function validateDays(input) {
+    const v = parseInt(input.value, 10);
+    const err = document.getElementById('daysError');
+    const invalid = isNaN(v) || v < 1 || v > 7;
+    err.style.display = invalid ? 'block' : 'none';
+    input.style.borderColor = invalid ? 'rgba(239,68,68,0.6)' : '';
+    return !invalid;
+}
+
+// ------------------------------------------------------------------ //
+// City autocomplete                                                    //
+// ------------------------------------------------------------------ //
+
+let _cityDebounce = null;
+let _cityActive   = -1;
+
+function onCityInput() {
+    clearTimeout(_cityDebounce);
+    _cityActive = -1;
+    _cityDebounce = setTimeout(fetchCitySuggestions, 280);
+}
+
+async function fetchCitySuggestions() {
+    const q = document.getElementById('cityInput').value.trim();
+    const dropdown = document.getElementById('cityDropdown');
+    if (q.length < 2) { dropdown.style.display = 'none'; return; }
+
+    try {
+        const res = await fetchApi(`/api/weather/cities/?q=${encodeURIComponent(q)}`);
+        if (!res || !res.ok) return;
+        const items = await res.json();
+        if (!items.length) { dropdown.style.display = 'none'; return; }
+
+        dropdown.innerHTML = items.map((it, i) =>
+            `<div class="city-option" data-city="${it.name}" data-i="${i}"
+                  onmousedown="selectCity('${it.name.replace(/'/g,"\\'")}')">
+                <span class="city-option-name">${it.name}</span>
+                <span class="city-option-sub">${it.region ? it.region + ', ' : ''}${it.country}</span>
+             </div>`
+        ).join('');
+        dropdown.style.display = 'block';
+    } catch {}
+}
+
+function selectCity(name) {
+    document.getElementById('cityInput').value = name;
+    document.getElementById('cityDropdown').style.display = 'none';
+    _cityActive = -1;
+    loadWeather();
+}
+
+function onCityKeydown(e) {
+    const dropdown = document.getElementById('cityDropdown');
+    const options  = dropdown.querySelectorAll('.city-option');
+    if (!options.length || dropdown.style.display === 'none') {
+        if (e.key === 'Enter') loadWeather();
+        return;
+    }
+    if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        _cityActive = Math.min(_cityActive + 1, options.length - 1);
+    } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        _cityActive = Math.max(_cityActive - 1, -1);
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (_cityActive >= 0) {
+            selectCity(options[_cityActive].dataset.city);
+        } else {
+            dropdown.style.display = 'none';
+            loadWeather();
+        }
+        return;
+    } else if (e.key === 'Escape') {
+        dropdown.style.display = 'none'; return;
+    }
+    options.forEach((o, i) => o.classList.toggle('active', i === _cityActive));
+    if (_cityActive >= 0) options[_cityActive].scrollIntoView({block:'nearest'});
+}
+
+// Close dropdown when clicking outside
+document.addEventListener('click', e => {
+    if (!document.getElementById('cityAutocomplete').contains(e.target)) {
+        document.getElementById('cityDropdown').style.display = 'none';
+    }
+});
+
+// ------------------------------------------------------------------ //
+// Weather                                                              //
+// ------------------------------------------------------------------ //
+
+async function loadWeather() {
+    // Validate days before firing request
+    const daysInput = document.getElementById('daysInput');
+    if (!validateDays(daysInput)) {
+        document.getElementById('daysInput').focus();
+        return;
+    }
+
+    const loader  = document.getElementById('weatherLoader');
+    const errEl   = document.getElementById('weatherError');
+    const content = document.getElementById('weatherContent');
+
+    loader.style.display  = 'flex';
+    errEl.style.display   = 'none';
+    content.style.display = 'none';
+
+    const city        = document.getElementById('cityInput').value.trim() || 'Kyiv';
+    const days        = parseInt(daysInput.value, 10) || 7;
+    const weatherType = document.getElementById('weatherType').value;
+    const minTemp     = document.getElementById('minTempInput').value;
+    const maxTemp     = document.getElementById('maxTempInput').value;
+    const ordering    = document.getElementById('orderingSelect').value;
+
+    const params = new URLSearchParams({city, days, ordering});
+    if (weatherType) params.append('weather_type', weatherType);
+    if (minTemp)     params.append('min_temp', minTemp);
+    if (maxTemp)     params.append('max_temp', maxTemp);
+
+    try {
+        const [curRes, fcRes] = await Promise.all([
+            fetchApi(`/api/weather/current/?city=${encodeURIComponent(city)}`),
+            fetchApi(`/api/weather/forecast/?${params}`),
+        ]);
+
+        if (!curRes || !fcRes) return;
+
+        if (!curRes.ok || !fcRes.ok) {
+            const failedRes = !curRes.ok ? curRes : fcRes;
+            const errData = await failedRes.json().catch(() => ({}));
+            const apiMsg = errData.detail || Object.values(errData).flat()[0] || '';
+            if (failedRes.status === 404 || apiMsg.toLowerCase().includes('location') || apiMsg.toLowerCase().includes('not found')) {
+                throw new Error('City not found. Please check the name and try again.');
+            }
+            throw new Error(apiMsg || 'Failed to load weather data.');
+        }
+
+        const cur = await curRes.json();
+        const fc  = await fcRes.json();
+
+        // Current hero
+        document.getElementById('wIcon').src            = 'https:' + cur.icon;
+        document.getElementById('wTemp').textContent    = `${cur.temperature_c}°`;
+        document.getElementById('wCond').textContent    = cur.condition;
+        document.getElementById('wFeels').textContent   = `${cur.feels_like_c}°C`;
+        document.getElementById('wHumidity').textContent= `${cur.humidity}%`;
+        document.getElementById('wWind').textContent    = `${cur.wind_kph} km/h`;
+        document.getElementById('wCity').textContent    = `${cur.city}, ${cur.country}`;
+        document.getElementById('wTime').textContent    = cur.localtime;
+
+        // Forecast
+        const grid = document.getElementById('forecastGrid');
+        if (!fc.forecast.length) {
+            grid.innerHTML = '<div class="empty-msg" style="grid-column:1/-1">No forecast days match the selected filters.</div>';
+        } else {
+            grid.innerHTML = fc.forecast.map(day => {
+                const rainClass = day.chance_of_rain < 30 ? 'rain-low' : day.chance_of_rain < 60 ? 'rain-mid' : 'rain-high';
+                const dt = new Date(day.date + 'T00:00:00');
+                const dayName = dt.toLocaleDateString('en-US', {weekday:'short'});
+                const dateStr = dt.toLocaleDateString('en-US', {month:'short', day:'numeric'});
+                return `
+                <div class="card forecast-day">
+                    <div class="fd-date">${dayName}<br><span style="color:var(--text-muted);font-size:11px;font-weight:400;">${dateStr}</span></div>
+                    <img src="https:${day.icon}" alt="${day.condition}" loading="lazy" decoding="async">
+                    <div class="fd-cond">${day.condition}</div>
+                    <div class="fd-temp">${day.max_temp_c}° <span>/ ${day.min_temp_c}°</span></div>
+                    <div class="fd-rain ${rainClass}">💧 ${day.chance_of_rain}%</div>
+                </div>`;
+            }).join('');
+        }
+
+        content.style.display = 'block';
+    } catch (e) {
+        errEl.innerHTML = `<div class="error-msg">${e.message}</div>`;
+        errEl.style.display = 'block';
+    } finally {
+        loader.style.display = 'none';
+    }
+}
+
+function onNasaImageLoaded() {
+    document.getElementById('nasaImgSkeleton').style.display = 'none';
+    const img = document.getElementById('nasaImage');
+    img.style.display = 'block';
+    img.classList.add('anim-fade-up');
+    // If HD was just loaded, update the link
+    const anchor = document.getElementById('nasaHdAnchor');
+    if (anchor.textContent === 'Loading HD…') {
+        anchor.textContent = 'View HD ✓';
+    }
+}
+
+function onNasaImageError() {
+    document.getElementById('nasaImgSkeleton').style.display = 'none';
+    document.getElementById('nasaImage').style.display = 'none';
+    const hero = document.getElementById('nasaHero');
+    hero.insertAdjacentHTML('afterbegin',
+        '<div style="padding:60px;text-align:center;color:var(--text-muted);font-size:14px;">⚠ Image unavailable</div>');
+}
+
+function clearWeatherFilters() {
+    document.getElementById('weatherType').value    = '';
+    document.getElementById('minTempInput').value   = '';
+    document.getElementById('maxTempInput').value   = '';
+    document.getElementById('orderingSelect').value = 'date';
+    loadWeather();
+}
+
+// ------------------------------------------------------------------ //
+// Init                                                                 //
+// ------------------------------------------------------------------ //
+loadNasa();
+loadWeather();
+</script>
+
+</body>
+</html>
